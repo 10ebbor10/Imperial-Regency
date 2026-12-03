@@ -1868,7 +1868,14 @@ function evaluateTurnOutcomesAtRoll(rollValue = state.assumedRoll) {
         addDeltasInto(actionDelta, effectDelta);
         outcomeLabel = `Roll Total: ${rollTotal} (${list.length}×${rollNum}${bonusSum >= 0 ? `+${bonusSum}` : bonusSum}) • Applied`;
       } else if (spec.isPhased) {
-        const phases = buildRecursivePhaseTargets(spec.baseTarget, 5, spec.explicitThresholds);
+        const phases = buildRecursivePhaseTargets(
+          spec.baseTarget,
+          5,
+          spec.explicitThresholds,
+          spec.stageStep,
+          spec.currentProgress,
+          spec.stageTotal
+        );
         let reachedPhase = 0;
         for (const ph of phases) {
           if (rollTotal >= ph.target) reachedPhase = ph.phase;
@@ -1877,10 +1884,12 @@ function evaluateTurnOutcomesAtRoll(rollValue = state.assumedRoll) {
           succeeded = true;
           const effectDelta = parseEffectsStringToDeltas(opt.effects, reachedPhase);
           addDeltasInto(actionDelta, effectDelta);
-          const nextTarget = phases[reachedPhase] ? phases[reachedPhase].target : phases[phases.length - 1].target + spec.baseTarget;
-          outcomeLabel = `Roll Total: ${rollTotal} vs Target ${spec.baseTarget} → Reached Phase ${reachedPhase} (Next: ${nextTarget})`;
+          const nextTarget = phases[reachedPhase]
+            ? phases[reachedPhase].target
+            : phases[phases.length - 1].target + (spec.stageStep || spec.baseTarget);
+          outcomeLabel = `Roll Total: ${rollTotal} vs Stage 1 (${spec.baseTarget}) → Reached Stage ${reachedPhase} (Next: ${nextTarget})`;
         } else {
-          outcomeLabel = `Roll Total: ${rollTotal} vs Target ${spec.baseTarget} → Below Phase 1 (${rollTotal}/${spec.baseTarget})`;
+          outcomeLabel = `Roll Total: ${rollTotal} vs Stage 1 (${spec.baseTarget}) → Below Stage 1 (${rollTotal}/${spec.baseTarget})`;
         }
       } else {
         const targetVal = spec.baseTarget;
@@ -2098,6 +2107,7 @@ function parseProjectTargetSpec(proj, opt) {
       return {
         isPhased: false,
         baseTarget: dcs[0],
+        stageStep: dcs[0],
         targets: dcs,
         labelType: "DC Tier"
       };
@@ -2111,6 +2121,7 @@ function parseProjectTargetSpec(proj, opt) {
       return {
         isPhased: false,
         baseTarget: dc,
+        stageStep: dc,
         targets: [dc],
         labelType: "DC"
       };
@@ -2121,7 +2132,6 @@ function parseProjectTargetSpec(proj, opt) {
   if (progMatch) {
     const current = parseInt(progMatch[1].replace(/,/g, ""), 10) || 0;
     const total = parseInt(progMatch[2].replace(/,/g, ""), 10);
-    const remaining = Math.max(1, total - current);
     const isPhased = /\b(phase|stage)\b/i.test(combined);
 
     const explicitThresholds = [];
@@ -2137,25 +2147,58 @@ function parseProjectTargetSpec(proj, opt) {
       }
     }
 
+    if (isPhased) {
+      const stageStep = Math.max(1, total);
+      const remainingForStage1 = Math.max(1, total - current);
+      return {
+        isPhased: true,
+        currentProgress: current,
+        stageTotal: total,
+        baseTarget: remainingForStage1,
+        stageStep,
+        explicitThresholds: explicitThresholds.length > 1 ? explicitThresholds : [],
+        labelType: "Stage"
+      };
+    }
+
+    const remaining = Math.max(1, total - current);
     return {
-      isPhased,
+      isPhased: false,
+      currentProgress: current,
+      stageTotal: total,
       baseTarget: remaining,
-      explicitThresholds: explicitThresholds.length > 1 ? explicitThresholds : [],
-      labelType: isPhased ? "Phase" : "Target"
+      stageStep: remaining,
+      explicitThresholds: [],
+      labelType: "Target"
     };
   }
 
   return {
     isPhased: false,
     baseTarget: null,
+    stageStep: null,
     targets: [],
     labelType: "None"
   };
 }
 
-function buildRecursivePhaseTargets(baseTarget, phaseCount, explicitThresholds = []) {
+function buildRecursivePhaseTargets(
+  baseTarget,
+  phaseCount,
+  explicitThresholds = [],
+  stageStep = null,
+  currentProgress = 0,
+  stageTotal = null
+) {
   const count = Math.max(1, parseInt(phaseCount, 10) || 1);
   const startVal = Math.max(1, parseInt(baseTarget, 10) || 100);
+  const stepVal = stageStep && !isNaN(parseInt(stageStep, 10)) && parseInt(stageStep, 10) > 0
+    ? parseInt(stageStep, 10)
+    : startVal;
+  const progressVal = Math.max(0, parseInt(currentProgress, 10) || 0);
+  const totalVal = stageTotal && !isNaN(parseInt(stageTotal, 10)) && parseInt(stageTotal, 10) > 0
+    ? parseInt(stageTotal, 10)
+    : stepVal;
   const explicit = Array.isArray(explicitThresholds)
     ? explicitThresholds.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 0)
     : [];
@@ -2171,7 +2214,10 @@ function buildRecursivePhaseTargets(baseTarget, phaseCount, explicitThresholds =
       nextStepCost = phaseIndex === 0 ? nextCumulative : Math.max(1, nextCumulative - prevCumulative);
     } else if (phaseIndex === 0) {
       nextCumulative = startVal;
-      nextStepCost = startVal;
+      nextStepCost = stepVal;
+    } else if (progressVal > 0 && stageStep && !isNaN(parseInt(stageStep, 10))) {
+      nextStepCost = stepVal;
+      nextCumulative = totalVal * phaseIndex;
     } else {
       nextStepCost = prevStepCost;
       nextCumulative = prevCumulative + nextStepCost;
@@ -2188,7 +2234,7 @@ function buildRecursivePhaseTargets(baseTarget, phaseCount, explicitThresholds =
     ];
   }
 
-  return stepAt(0, 0, startVal);
+  return stepAt(0, 0, stepVal);
 }
 
 function computeDiceTotalDistribution(bonuses) {
@@ -2262,11 +2308,18 @@ function evaluateInstanceSuccessSummary(inst) {
   const pct = (p1 * 100).toFixed(1);
 
   if (spec.isPhased) {
-    const phases = buildRecursivePhaseTargets(spec.baseTarget, 3, spec.explicitThresholds);
+    const phases = buildRecursivePhaseTargets(
+      spec.baseTarget,
+      3,
+      spec.explicitThresholds,
+      spec.stageStep,
+      spec.currentProgress,
+      spec.stageTotal
+    );
     const p2 = phases[1] ? probabilityAtLeast(distInfo, phases[1].target) : 0;
     return {
       autoSuccess: false,
-      badgeText: `P1: ${pct}%${p2 > 0 ? ` • P2: ${(p2 * 100).toFixed(1)}%` : ""}`,
+      badgeText: `S1 (${spec.baseTarget}): ${pct}%${p2 > 0 ? ` • S2 (${phases[1].target}): ${(p2 * 100).toFixed(1)}%` : ""}`,
       primaryProb: p1
     };
   }
@@ -2346,6 +2399,18 @@ function loadCalculatorFromInstance(instanceId) {
   } else if (spec.explicitThresholds && spec.explicitThresholds.length > 1) {
     document.getElementById("calc-phase-count").value = spec.explicitThresholds.length;
     document.getElementById("calc-explicit-phases").value = spec.explicitThresholds.join(", ");
+  } else if (spec.isPhased && spec.stageStep) {
+    const phaseCount = 3;
+    const autoStages = buildRecursivePhaseTargets(
+      spec.baseTarget,
+      phaseCount,
+      [],
+      spec.stageStep,
+      spec.currentProgress,
+      spec.stageTotal
+    ).map(s => s.target);
+    document.getElementById("calc-phase-count").value = phaseCount;
+    document.getElementById("calc-explicit-phases").value = autoStages.join(", ");
   } else {
     document.getElementById("calc-phase-count").value = spec.isPhased ? 3 : 1;
     document.getElementById("calc-explicit-phases").value = "";
@@ -2384,8 +2449,8 @@ function recomputeProbModal() {
     const prob = probabilityAtLeast(distInfo, p.target);
     const pct = (prob * 100).toFixed(2);
     const ruleNote = p.explicit
-      ? "Explicit phase target"
-      : (p.phase === 1 ? "Base target" : `Recursive step (+${p.stepCost} from prior phase)`);
+      ? "Stage / phase target"
+      : (p.phase === 1 ? "First stage target" : `Recursive step (+${p.stepCost} from prior phase)`);
 
     return `
       <div class="phase-outcome-card">
