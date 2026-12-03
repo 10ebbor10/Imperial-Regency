@@ -565,6 +565,9 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 2px;
   }
 
   .repair-row {
@@ -1198,6 +1201,31 @@ let PROJECTS = [];
 let MISSIONS = [];
 let AVAILABLE_SHIPS = [];
 
+const DEFAULT_CONSTRUCTION_ITEMS = [
+  { id: "tie_fighter_sqdn", name: "10 TIE Fighter Squadron", cost: 36, turns: 1, yardType: null, maxPerTurn: 4, detail: "Up to 4× per turn" },
+  { id: "tie_defender_sqdn", name: "10 TIE Defender Squadrons", cost: 180, turns: 1, yardType: null, maxPerTurn: 4, detail: "Up to 4× per turn" },
+  { id: "isd_ii", name: "ISD-II", cost: 750, turns: 6, yardType: "capital", maxPerTurn: 99, detail: "750 R & 6 Turns • Requires 1 Capital Yard per ship" },
+  { id: "isd_i", name: "ISD-I", cost: 750, turns: 6, yardType: "capital", maxPerTurn: 99, detail: "750 R & 6 Turns • Requires 1 Capital Yard per ship" },
+  { id: "tector_sd", name: "Tector-class Star Destroyer", cost: 750, turns: 6, yardType: "capital", maxPerTurn: 99, detail: "750 R & 6 Turns • Requires 1 Capital Yard per ship" },
+  { id: "interdictor_sd", name: "Interdictor-class Star Destroyer", cost: 875, turns: 6, yardType: "capital", maxPerTurn: 99, detail: "875 R & 6 Turns • Requires 1 Capital Yard per ship" },
+  { id: "victory_i_sd", name: "Victory I-class Star Destroyer", cost: 285, turns: 3, yardType: "cruiser", maxPerTurn: 99, detail: "285 R & 3 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "victory_ii_sd", name: "Victory II-class Star Destroyers", cost: 250, turns: 3, yardType: "cruiser", maxPerTurn: 99, detail: "250 R & 3 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "vindicator_hc", name: "Vindicator-class Heavy Cruiser", cost: 200, turns: 2, yardType: "cruiser", maxPerTurn: 99, detail: "200 R & 2 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "immobiliser_hc", name: "Immobiliser-class Heavy Cruiser", cost: 260, turns: 3, yardType: "cruiser", maxPerTurn: 99, detail: "260 R & 3 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "gladiator_sd", name: "Gladiator-class Star Destroyer", cost: 170, turns: 2, yardType: "cruiser", maxPerTurn: 99, detail: "170 R & 2 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "broadside_cr", name: "Broadside-class Cruiser", cost: 170, turns: 2, yardType: "cruiser", maxPerTurn: 99, detail: "170 R & 2 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "venator_sd", name: "Venator-class Star Destroyer", cost: 300, turns: 3, yardType: "cruiser", maxPerTurn: 99, detail: "300 R & 3 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "dreadnought_hc", name: "Dreadnought-class Heavy Cruiser", cost: 100, turns: 2, yardType: "cruiser", maxPerTurn: 99, detail: "100 R & 2 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "strike_mc", name: "Strike-class Medium Cruiser", cost: 85, turns: 2, yardType: "cruiser", maxPerTurn: 99, detail: "85 R & 2 Turns • Requires 1 Cruiser Yard per ship" },
+  { id: "carrack_lc_sqdn", name: "Carrack-class Light Cruiser Squadron", cost: 120, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "120 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "arquitens_cmd_sqdn", name: "Arquitens-class Command Cruiser Squadron", cost: 100, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "100 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "arquitens_light_sqdn", name: "Arquitens-class Light Cruiser Squadron", cost: 80, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "80 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "lancer_frigate_sqdn", name: "Lancer-class Frigate Squadron", cost: 95, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "95 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "ton_falk_esc_sqdn", name: "Ton-Falk-class Escort Carrier Squadron", cost: 70, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "70 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "tartan_patrol_sqdn", name: "Tartan-class Patrol Cruiser Squadron", cost: 84, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "84 R & 1 Turn • Requires 1 Escort Yard per squadron" },
+  { id: "raider_corvette_sqdn", name: "Raider-class Corvette Squadron", cost: 36, turns: 1, yardType: "escort", maxPerTurn: 99, detail: "36 R & 1 Turn • Requires 1 Escort Yard per squadron" }
+];
+
 function evaluateBonusRules(rules, proj) {
   if (!Array.isArray(rules) || !proj) return 0;
   let total = 0;
@@ -1246,6 +1274,7 @@ let state = {
   assumedRoll: 50,
   instances: [],
   tieQueueQty: 0,
+  constructionQueueQty: {},
   repairQueueQty: {},
   deployment: {
     missionId: null,
@@ -1296,6 +1325,20 @@ async function findHighestExistingTurn(maxProbe = 100) {
   return highest;
 }
 
+function normalizeConstructionQueueItems(queueProj) {
+  const provided = queueProj && Array.isArray(queueProj.constructionItems) ? queueProj.constructionItems : null;
+  const sourceItems = provided && provided.length > 0 ? provided : DEFAULT_CONSTRUCTION_ITEMS;
+  return sourceItems.map((item, idx) => ({
+    id: item.id || `const_item_${idx + 1}`,
+    name: item.name || "Naval Unit",
+    cost: Number(item.cost) || 0,
+    turns: Number(item.turns) || 1,
+    yardType: item.yardType || null,
+    maxPerTurn: Math.max(1, parseInt(item.maxPerTurn, 10) || 99),
+    detail: item.detail || `${Number(item.cost) || 0} R & ${Number(item.turns) || 1} ${Number(item.turns) === 1 ? "Turn" : "Turns"}${item.yardType ? ` • Requires 1 ${item.yardType[0].toUpperCase()}${item.yardType.slice(1)} Yard` : ""}`
+  }));
+}
+
 function applyDatasetFields(dataset) {
   if (!dataset || typeof dataset !== "object") return;
 
@@ -1341,8 +1384,19 @@ function applyDatasetFields(dataset) {
       ...p,
       options: Array.isArray(p.options) ? p.options.map(o => ({ ...o })) : undefined,
       repairItems: Array.isArray(p.repairItems) ? p.repairItems.map(r => ({ ...r })) : undefined,
+      constructionItems: (p.orderType === "tieQueue" || p.id === "construction_queue")
+        ? normalizeConstructionQueueItems(p)
+        : undefined,
       tags: Array.isArray(p.tags) ? [...p.tags] : undefined
     }));
+
+    const constProj = PROJECTS.find(p => p.orderType === "tieQueue" || p.id === "construction_queue");
+    const constItems = normalizeConstructionQueueItems(constProj);
+    const nextConstQty = {};
+    constItems.forEach(item => {
+      nextConstQty[item.id] = state.constructionQueueQty[item.id] || 0;
+    });
+    state.constructionQueueQty = nextConstQty;
 
     const repairProj = PROJECTS.find(p => p.orderType === "repairQueue" || p.id === "repair_queue");
     const nextRepairQty = {};
@@ -1377,6 +1431,7 @@ function applyTurnDataset(dataset, turnNum, sourceFilename) {
   state.loadedTurnFile = sourceFilename;
   state.instances = createDefaultInstances(PROJECTS);
   state.tieQueueQty = 0;
+  Object.keys(state.constructionQueueQty).forEach(k => { state.constructionQueueQty[k] = 0; });
   Object.keys(state.repairQueueQty).forEach(k => { state.repairQueueQty[k] = 0; });
   state.deployment.missionId = null;
   state.deployment.commanderId = null;
@@ -1384,6 +1439,7 @@ function applyTurnDataset(dataset, turnNum, sourceFilename) {
   if (dataset.plan && typeof dataset.plan === "object") {
     applyPlanObject(dataset.plan);
   } else {
+    clampQueuesToSharedYards();
     showMainGridTab("All");
     refreshAll();
   }
@@ -1482,14 +1538,129 @@ function getLockedDiceCount() {
 }
 
 function getYardCapacity(yardType) {
+  if (!yardType) return 99;
   const yards = BASE_STATS.availableYards || {};
   const entry = yards[yardType];
   if (!entry) return 0;
   return Math.max(0, parseInt(entry.active, 10) || 0);
 }
 
+function getConstructionQueueProject() {
+  return PROJECTS.find(p => p.orderType === "tieQueue" || p.id === "construction_queue");
+}
+
+function getConstructionQueueItems() {
+  return normalizeConstructionQueueItems(getConstructionQueueProject());
+}
+
 function getRepairQueueProject() {
   return PROJECTS.find(p => p.orderType === "repairQueue" || p.id === "repair_queue");
+}
+
+function getRepairQueueItems() {
+  const proj = getRepairQueueProject();
+  return proj && Array.isArray(proj.repairItems) ? proj.repairItems : [];
+}
+
+function getConstructionYardUsed(yardType, excludeItemId = null) {
+  if (!yardType) return 0;
+  return getConstructionQueueItems().reduce((sum, item) => {
+    if (item.yardType !== yardType) return sum;
+    if (excludeItemId && item.id === excludeItemId) return sum;
+    return sum + (parseInt(state.constructionQueueQty[item.id], 10) || 0);
+  }, 0);
+}
+
+function getRepairYardUsed(yardType, excludeItemId = null) {
+  if (!yardType) return 0;
+  return getRepairQueueItems().reduce((sum, item) => {
+    if (item.yardType !== yardType) return sum;
+    if (excludeItemId && item.id === excludeItemId) return sum;
+    return sum + (parseInt(state.repairQueueQty[item.id], 10) || 0);
+  }, 0);
+}
+
+function getRemainingYardCapacity(yardType, { excludeConstructionId = null, excludeRepairId = null } = {}) {
+  if (!yardType) return 99;
+  const totalActive = getYardCapacity(yardType);
+  const constUsed = getConstructionYardUsed(yardType, excludeConstructionId);
+  const repUsed = getRepairYardUsed(yardType, excludeRepairId);
+  return Math.max(0, totalActive - constUsed - repUsed);
+}
+
+function getConstructionItemMaxAllowed(item) {
+  const perTurnCap = Math.max(1, parseInt(item.maxPerTurn, 10) || 99);
+  if (!item.yardType) return perTurnCap;
+  const currentQty = parseInt(state.constructionQueueQty[item.id], 10) || 0;
+  const remainingOthers = getRemainingYardCapacity(item.yardType, { excludeConstructionId: item.id });
+  return Math.min(perTurnCap, currentQty + remainingOthers);
+}
+
+function getRepairItemMaxAllowed(item) {
+  const perTurnCap = Math.max(1, parseInt(item.maxPerTurn, 10) || 99);
+  if (!item.yardType) return 0;
+  const currentQty = parseInt(state.repairQueueQty[item.id], 10) || 0;
+  const remainingOthers = getRemainingYardCapacity(item.yardType, { excludeRepairId: item.id });
+  return Math.min(perTurnCap, currentQty + remainingOthers);
+}
+
+function clampQueuesToSharedYards() {
+  getConstructionQueueItems().forEach(item => {
+    const maxAllowed = getConstructionItemMaxAllowed(item);
+    const cur = parseInt(state.constructionQueueQty[item.id], 10) || 0;
+    state.constructionQueueQty[item.id] = Math.max(0, Math.min(maxAllowed, cur));
+  });
+  state.tieQueueQty = parseInt(state.constructionQueueQty.tie_fighter_sqdn, 10) || 0;
+
+  getRepairQueueItems().forEach(item => {
+    const maxAllowed = getRepairItemMaxAllowed(item);
+    const cur = parseInt(state.repairQueueQty[item.id], 10) || 0;
+    state.repairQueueQty[item.id] = Math.max(0, Math.min(maxAllowed, cur));
+  });
+}
+
+function getConstructionQueueTotalUnits() {
+  const items = getConstructionQueueItems();
+  let total = items.reduce((acc, item) => acc + (parseInt(state.constructionQueueQty[item.id], 10) || 0), 0);
+  if (total === 0 && (state.tieQueueQty || 0) > 0) {
+    total += parseInt(state.tieQueueQty, 10) || 0;
+  }
+  return total;
+}
+
+function getConstructionQueueCost() {
+  const items = getConstructionQueueItems();
+  let total = 0;
+  let hasAnyItemQty = false;
+  items.forEach(item => {
+    const qty = parseInt(state.constructionQueueQty[item.id], 10) || 0;
+    if (qty > 0) {
+      hasAnyItemQty = true;
+      total += qty * (Number(item.cost) || 0);
+    }
+  });
+  if (!hasAnyItemQty && (state.tieQueueQty || 0) > 0) {
+    const firstItem = items[0] || { cost: 36 };
+    total += (parseInt(state.tieQueueQty, 10) || 0) * (Number(firstItem.cost) || 36);
+  }
+  return total;
+}
+
+function getConstructionQueueSummaryText() {
+  const items = getConstructionQueueItems();
+  const parts = [];
+  items.forEach(item => {
+    const qty = parseInt(state.constructionQueueQty[item.id], 10) || 0;
+    if (qty > 0) {
+      parts.push(`${qty}× ${item.name} [${(qty * (Number(item.cost) || 0)).toLocaleString()} R]`);
+    }
+  });
+  if (parts.length === 0 && (state.tieQueueQty || 0) > 0) {
+    const firstItem = items[0] || { name: "10 TIE Fighter Squadron", cost: 36 };
+    const qty = parseInt(state.tieQueueQty, 10) || 0;
+    parts.push(`${qty}× ${firstItem.name} [${(qty * (Number(firstItem.cost) || 36)).toLocaleString()} R]`);
+  }
+  return parts.join(", ");
 }
 
 function getRepairQueueTotalUnits() {
@@ -1739,22 +1910,22 @@ function evaluateTurnOutcomesAtRoll(rollValue = state.assumedRoll) {
     });
   });
 
-  if (state.tieQueueQty > 0) {
-    const queueDef = PROJECTS.find(p => p.orderType === "tieQueue" || p.id === "construction_queue") || { unitName: "10 TIE Fighter Squadron", unitCost: 36 };
-    const unitCost = queueDef.unitCost || 36;
-    const tieCost = state.tieQueueQty * unitCost;
-    const actionDelta = { ...createEmptyDeltas(), resourcesSpent: tieCost };
+  if (getConstructionQueueTotalUnits() > 0) {
+    const queueDef = getConstructionQueueProject() || { title: "Construction Queue" };
+    const constCost = getConstructionQueueCost();
+    const constSummary = getConstructionQueueSummaryText();
+    const actionDelta = { ...createEmptyDeltas(), resourcesSpent: constCost };
     addDeltasInto(totals, actionDelta);
     actionSummaries.push({
-      instanceId: "tie_queue",
-      title: queueDef.title,
-      optionLabel: `${state.tieQueueQty}× ${queueDef.unitName}`,
+      instanceId: "construction_queue",
+      title: queueDef.title || "Construction Queue",
+      optionLabel: constSummary,
       diceCount: 0,
       bonuses: [],
       rollTotal: null,
       succeeded: true,
-      outcomeLabel: `Direct Order (${state.tieQueueQty}× ${unitCost} R)`,
-      costSpent: tieCost,
+      outcomeLabel: `Direct Order (${constCost.toLocaleString()} R)`,
+      costSpent: constCost,
       delta: actionDelta
     });
   }
@@ -1776,7 +1947,7 @@ function evaluateTurnOutcomesAtRoll(rollValue = state.assumedRoll) {
         bonuses: [],
         rollTotal: null,
         succeeded: true,
-        outcomeLabel: `Yard Order (${repCost} R)`,
+        outcomeLabel: `Yard Order (${repCost.toLocaleString()} R)`,
         costSpent: repCost,
         delta: actionDelta
       });
@@ -2466,6 +2637,17 @@ function renderFinalSummary() {
   `;
 }
 
+function formatSharedYardBadge(yardType) {
+  if (!yardType) return `<span style="color:var(--accent-cyan);">No Yard Required</span>`;
+  const totalActive = getYardCapacity(yardType);
+  const constUsed = getConstructionYardUsed(yardType);
+  const repUsed = getRepairYardUsed(yardType);
+  const rem = Math.max(0, totalActive - constUsed - repUsed);
+  const label = `${yardType[0].toUpperCase()}${yardType.slice(1)} Yard`;
+  const color = rem > 0 ? "var(--accent-green)" : "var(--accent-red)";
+  return `<span style="color:${color};">${label}: ${rem}/${totalActive} free (Build: ${constUsed}, Repair: ${repUsed})</span>`;
+}
+
 function renderProjects() {
   const grid = document.getElementById("projects-grid");
   grid.innerHTML = "";
@@ -2493,7 +2675,9 @@ function renderProjects() {
     const assignedList = inst.assignments || [];
     const isActiveOrder = proj.orderType === "repairQueue"
       ? getRepairQueueTotalUnits() > 0
-      : (proj.isDirectOrder ? state.tieQueueQty > 0 : assignedList.length > 0);
+      : (proj.orderType === "tieQueue" || proj.id === "construction_queue" || proj.isDirectOrder
+          ? getConstructionQueueTotalUnits() > 0
+          : assignedList.length > 0);
 
     if (state.activeTab === "Assigned Only" && !isActiveOrder) return;
     if (state.activeTab !== "All" && state.activeTab !== "Assigned Only") {
@@ -2511,14 +2695,12 @@ function renderProjects() {
       const items = Array.isArray(proj.repairItems) ? proj.repairItems : [];
       const rowsHTML = items.map(item => {
         const qty = state.repairQueueQty[item.id] || 0;
-        const yardAvail = getYardCapacity(item.yardType);
-        const maxAllowed = Math.min(yardAvail, item.maxPerTurn || 99);
-        const yardLabel = item.yardType ? `${item.yardType[0].toUpperCase()}${item.yardType.slice(1)} Yard: ${yardAvail}` : "Yard: 0";
+        const maxAllowed = getRepairItemMaxAllowed(item);
         return `
           <div class="repair-row">
             <div>
               <div style="font-size:0.82rem;font-weight:700;color:#fff;">${item.name}</div>
-              <div style="font-size:0.72rem;color:var(--text-muted);">${item.detail || ""} • <span style="color:${yardAvail > 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${yardLabel}</span></div>
+              <div style="font-size:0.72rem;color:var(--text-muted);">${item.detail || ""} • ${formatSharedYardBadge(item.yardType)}</div>
             </div>
             <div class="qty-box">
               <button class="qty-btn" onclick="changeRepairQty('${item.id}', -1)" ${qty <= 0 ? 'disabled' : ''}>-</button>
@@ -2534,34 +2716,46 @@ function renderProjects() {
           <div class="proj-title">${proj.title || "Repair Queue"}</div>
           <span class="proj-cat-badge die-Military">${proj.subCategory || proj.category || "Military"}</span>
         </div>
-        <div class="proj-desc">${proj.desc || ""}</div>
+        <div class="proj-desc">${proj.desc || ""} Shipyards are exclusive per turn: docks used for repair cannot also build ships.</div>
         <div class="repair-queue-list">${rowsHTML}</div>
       `;
       grid.appendChild(card);
       return;
     }
 
-    if (proj.isDirectOrder) {
-      const unitCost = proj.unitCost || 36;
-      const maxQty = proj.maxQty || 8;
-      const cost = state.tieQueueQty * unitCost;
+    if (proj.orderType === "tieQueue" || proj.id === "construction_queue" || proj.isDirectOrder) {
+      const items = getConstructionQueueItems();
+      const totalCost = getConstructionQueueCost();
+      const rowsHTML = items.map(item => {
+        const qty = state.constructionQueueQty[item.id] || 0;
+        const maxAllowed = getConstructionItemMaxAllowed(item);
+        const maxLabel = maxAllowed >= 99 ? "∞" : `${maxAllowed}`;
+        return `
+          <div class="repair-row">
+            <div>
+              <div style="font-size:0.82rem;font-weight:700;color:#fff;">${item.name} <span style="color:var(--accent-gold);font-weight:600;">(${item.cost} R, ${item.turns} ${item.turns === 1 ? "Turn" : "Turns"})</span></div>
+              <div style="font-size:0.72rem;color:var(--text-muted);">${item.detail || ""} • ${formatSharedYardBadge(item.yardType)}</div>
+            </div>
+            <div class="qty-box">
+              <button class="qty-btn" onclick="changeConstructionQty('${item.id}', -1)" ${qty <= 0 ? 'disabled' : ''}>-</button>
+              <strong style="min-width:34px;text-align:center;">${qty}/${maxLabel}</strong>
+              <button class="qty-btn" onclick="changeConstructionQty('${item.id}', 1)" ${qty >= maxAllowed ? 'disabled' : ''}>+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
       card.innerHTML = `
         <div class="proj-top">
-          <div class="proj-title">${proj.title || "Direct Order"}</div>
+          <div class="proj-title">${proj.title || "Construction Queue"}</div>
           <span class="proj-cat-badge die-Military">${proj.subCategory || proj.category || "Military"}</span>
         </div>
-        <div class="proj-desc">${proj.desc || ""}</div>
-        <div class="order-controls">
-          <div>
-            <div style="font-size:0.84rem;font-weight:700;color:#fff;">${proj.unitName || "10 TIE Fighter Squadron"}</div>
-            <div style="font-size:0.75rem;color:var(--accent-gold);">${unitCost} R each (Total: ${cost} R)</div>
-          </div>
-          <div class="qty-box">
-            <button class="qty-btn" onclick="changeTieQty(-1)">-</button>
-            <strong style="min-width:28px;text-align:center;">${state.tieQueueQty}/${maxQty}</strong>
-            <button class="qty-btn" onclick="changeTieQty(1)">+</button>
-          </div>
+        <div class="proj-desc">${proj.desc || "Order construction of new navy warships and starfighters."} Shipyards are exclusive per turn: docks used for construction cannot also repair ships.</div>
+        <div class="proj-meta">
+          <span class="meta-tag cost">Queued Cost: ${totalCost.toLocaleString()} R</span>
+          <span class="meta-tag">Units Queued: ${getConstructionQueueTotalUnits()}</span>
         </div>
+        <div class="repair-queue-list">${rowsHTML}</div>
       `;
       grid.appendChild(card);
       return;
@@ -2850,12 +3044,31 @@ function changeOption(instanceId, newIdx) {
   refreshAll();
 }
 
-function changeTieQty(delta) {
-  const queueDef = PROJECTS.find(p => p.orderType === "tieQueue" || p.id === "construction_queue");
-  const maxQty = (queueDef && queueDef.maxQty) || 8;
-  const next = Math.max(0, Math.min(maxQty, state.tieQueueQty + delta));
-  state.tieQueueQty = next;
+function changeConstructionQty(itemId, delta) {
+  const items = getConstructionQueueItems();
+  const item = items.find(i => i.id === itemId);
+  if (!item) return;
+
+  const current = parseInt(state.constructionQueueQty[itemId], 10) || 0;
+  if (delta > 0 && item.yardType) {
+    const remainingFree = getRemainingYardCapacity(item.yardType, { excludeConstructionId: item.id });
+    if (remainingFree <= 0) {
+      showToast(`No free ${item.yardType} yards available (yards cannot build and repair at once).`, true);
+      return;
+    }
+  }
+
+  const maxAllowed = getConstructionItemMaxAllowed(item);
+  const next = Math.max(0, Math.min(maxAllowed, current + delta));
+  state.constructionQueueQty[itemId] = next;
+  if (itemId === "tie_fighter_sqdn") {
+    state.tieQueueQty = next;
+  }
   refreshAll();
+}
+
+function changeTieQty(delta) {
+  changeConstructionQty("tie_fighter_sqdn", delta);
 }
 
 function changeRepairQty(itemId, delta) {
@@ -2864,9 +3077,16 @@ function changeRepairQty(itemId, delta) {
   const item = proj.repairItems.find(r => r.id === itemId);
   if (!item) return;
 
-  const yardAvail = getYardCapacity(item.yardType);
-  const maxAllowed = Math.min(yardAvail, item.maxPerTurn || 99);
   const current = state.repairQueueQty[itemId] || 0;
+  if (delta > 0 && item.yardType) {
+    const remainingFree = getRemainingYardCapacity(item.yardType, { excludeRepairId: item.id });
+    if (remainingFree <= 0) {
+      showToast(`No free ${item.yardType} yards available (yards cannot build and repair at once).`, true);
+      return;
+    }
+  }
+
+  const maxAllowed = getRepairItemMaxAllowed(item);
   const next = Math.max(0, Math.min(maxAllowed, current + delta));
   state.repairQueueQty[itemId] = next;
   refreshAll();
@@ -2920,6 +3140,7 @@ function clearDeployment() {
 function resetAll() {
   state.instances = createDefaultInstances(PROJECTS);
   state.tieQueueQty = 0;
+  Object.keys(state.constructionQueueQty).forEach(k => { state.constructionQueueQty[k] = 0; });
   Object.keys(state.repairQueueQty).forEach(k => { state.repairQueueQty[k] = 0; });
   state.assumedRoll = 50;
   clearDeployment();
@@ -3001,7 +3222,21 @@ let planSlots = loadPlanSlotsFromCache();
 
 function summarizePlan(planObj) {
   if (!planObj) return "Empty slot";
-  let spent = (parseInt(planObj.tieQueueQty, 10) || 0) * 36;
+  let spent = 0;
+  const constItems = getConstructionQueueItems();
+  const cQtyMap = planObj.constructionQueueQty && typeof planObj.constructionQueueQty === "object" ? planObj.constructionQueueQty : {};
+  let hasConstQty = false;
+  constItems.forEach(item => {
+    const q = parseInt(cQtyMap[item.id], 10) || 0;
+    if (q > 0) {
+      hasConstQty = true;
+      spent += q * (Number(item.cost) || 0);
+    }
+  });
+  if (!hasConstQty && (parseInt(planObj.tieQueueQty, 10) || 0) > 0) {
+    spent += (parseInt(planObj.tieQueueQty, 10) || 0) * ((constItems[0] && constItems[0].cost) || 36);
+  }
+
   let diceCount = 0;
   const instances = Array.isArray(planObj.instances) ? planObj.instances : [];
 
@@ -3161,6 +3396,7 @@ function getSerializedPlan() {
     turn: state.currentTurn,
     assumedRoll: state.assumedRoll,
     tieQueueQty: state.tieQueueQty,
+    constructionQueueQty: { ...state.constructionQueueQty },
     repairQueueQty: { ...state.repairQueueQty },
     instances: state.instances.map(inst => ({
       instanceId: inst.instanceId,
@@ -3335,7 +3571,23 @@ function applyPlanObject(planObj) {
   }
 
   state.instances = rebuiltInstances;
-  state.tieQueueQty = Math.max(0, Math.min(8, parseInt(planObj.tieQueueQty, 10) || 0));
+
+  const constItems = getConstructionQueueItems();
+  const nextConstQty = {};
+  const rawConstMap = planObj.constructionQueueQty && typeof planObj.constructionQueueQty === "object"
+    ? planObj.constructionQueueQty
+    : {};
+  constItems.forEach(item => {
+    const rawQ = rawConstMap[item.id] !== undefined ? parseInt(rawConstMap[item.id], 10) : 0;
+    const perTurnCap = Math.max(1, parseInt(item.maxPerTurn, 10) || 99);
+    nextConstQty[item.id] = Math.max(0, Math.min(perTurnCap, isNaN(rawQ) ? 0 : rawQ));
+  });
+  const legacyTieQty = Math.max(0, parseInt(planObj.tieQueueQty, 10) || 0);
+  if (legacyTieQty > 0 && constItems[0] && !nextConstQty[constItems[0].id]) {
+    nextConstQty[constItems[0].id] = Math.min(Math.max(1, parseInt(constItems[0].maxPerTurn, 10) || 99), legacyTieQty);
+  }
+  state.constructionQueueQty = nextConstQty;
+  state.tieQueueQty = nextConstQty.tie_fighter_sqdn || legacyTieQty || 0;
 
   const repairProj = getRepairQueueProject();
   const nextRepairQty = {};
@@ -3344,11 +3596,13 @@ function applyPlanObject(planObj) {
       const rawQty = planObj.repairQueueQty && planObj.repairQueueQty[item.id] !== undefined
         ? parseInt(planObj.repairQueueQty[item.id], 10)
         : 0;
-      const maxAllowed = Math.min(getYardCapacity(item.yardType), item.maxPerTurn || 99);
-      nextRepairQty[item.id] = Math.max(0, Math.min(maxAllowed, isNaN(rawQty) ? 0 : rawQty));
+      const perTurnCap = Math.max(1, parseInt(item.maxPerTurn, 10) || 99);
+      nextRepairQty[item.id] = Math.max(0, Math.min(perTurnCap, isNaN(rawQty) ? 0 : rawQty));
     });
   }
   state.repairQueueQty = nextRepairQty;
+
+  clampQueuesToSharedYards();
 
   if (planObj.assumedRoll !== undefined) {
     const r = parseInt(planObj.assumedRoll, 10);
@@ -3415,6 +3669,7 @@ function applyPlanJsonText(rawText, sourceLabel = "JSON") {
       if (!parsed.plan && !parsed.instances) {
         state.instances = createDefaultInstances(PROJECTS);
         state.tieQueueQty = 0;
+        Object.keys(state.constructionQueueQty).forEach(k => { state.constructionQueueQty[k] = 0; });
         Object.keys(state.repairQueueQty).forEach(k => { state.repairQueueQty[k] = 0; });
         state.deployment.missionId = null;
         state.deployment.commanderId = null;
@@ -3425,7 +3680,7 @@ function applyPlanJsonText(rawText, sourceLabel = "JSON") {
     applyPlanObject(planPayload);
 
     const assignedCount = state.instances.reduce((acc, i) => acc + (i.assignments ? i.assignments.length : 0), 0);
-    if (hasDatasetFields || (assignedCount === 0 && state.tieQueueQty === 0 && getRepairQueueTotalUnits() === 0 && !state.deployment.missionId && !state.deployment.commanderId)) {
+    if (hasDatasetFields || (assignedCount === 0 && getConstructionQueueTotalUnits() === 0 && getRepairQueueTotalUnits() === 0 && !state.deployment.missionId && !state.deployment.commanderId)) {
       showMainGridTab("All");
     }
 
@@ -3461,7 +3716,7 @@ function formatCharWithFactionAndBonus(char, charId, dieType, bonus) {
 function buildExportBbCode(mode = "standard") {
   const includeRolls = mode === "rolls";
   let lines = [includeRolls ? `[X] Plan : Turn ${formatTurnCode(state.currentTurn)} Orders (With Rolls)` : `[X] Plan : Turn ${formatTurnCode(state.currentTurn)} Orders`];
-  let totalCost = state.tieQueueQty * 36 + getRepairQueueCost();
+  let totalCost = getConstructionQueueCost() + getRepairQueueCost();
   let anyAction = false;
 
   const grouped = {};
@@ -3534,13 +3789,14 @@ function buildExportBbCode(mode = "standard") {
     }
   }
 
-  if (state.tieQueueQty > 0) {
+  if (getConstructionQueueTotalUnits() > 0) {
     anyAction = true;
-    const queueDef = PROJECTS.find(p => p.orderType === "tieQueue" || p.id === "construction_queue") || { unitName: "10 TIE Fighter Squadron", unitCost: 36 };
-    const unitCost = queueDef.unitCost || 36;
+    const queueDef = getConstructionQueueProject() || { title: "Construction Queue" };
+    const constCost = getConstructionQueueCost();
+    const constSummary = getConstructionQueueSummaryText();
     const cat = "Military — Imperial Navy";
     if (!grouped[cat]) grouped[cat] = [];
-    grouped[cat].push(`--[X] Construction Queue — ${state.tieQueueQty}x (${queueDef.unitName}) [${state.tieQueueQty * unitCost} R]`);
+    grouped[cat].push(`--[X] ${queueDef.title || "Construction Queue"} — ${constSummary} [${constCost.toLocaleString()} R]`);
   }
 
   for (const cat in grouped) {
